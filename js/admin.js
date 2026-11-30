@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=26fbd5c9";
-import { $, $$, esc, timeAgo, toast } from "./util.js?v=26fbd5c9";
+import * as F from "./fb.js?v=4ae07a7f";
+import { $, $$, esc, timeAgo, toast } from "./util.js?v=4ae07a7f";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -27,7 +27,7 @@ async function checkAdmin(u) {
     if (!a.exists()) throw { code: "permission-denied" };
     $("#loginMsg").textContent = `${u.email} 계정으로 로그인했습니다.`;
     $("#adminArea").hidden = false;
-    loadAll(); loadLogs(); loadLinkForm();
+    loadAll(); loadLogs(); loadLinkForm(); loadTeams();
   } catch {
     $("#adminArea").hidden = true;
     $("#loginMsg").innerHTML = `${esc(u.email || "")} 계정은 관리자로 등록되어 있지 않습니다.<br>
@@ -108,7 +108,7 @@ async function act(a, id) {
       await F.updateDoc(P.prd(id), { "team.capacity": n }); await log("정원 변경", id, `${cur} → ${n}`); await loadAll(); toast("정원을 바꿨습니다.");
     }
   } catch (e) { toast(F.isDenied(e) ? "권한이 없습니다. 관리자 등록을 확인해 주세요." : "처리하지 못했습니다."); }
-  loadLogs();
+  loadLogs(); if (teamState.loaded) loadTeams();
 }
 
 async function seed() {
@@ -122,6 +122,71 @@ async function seed() {
     }
     await log("초기 데이터 만들기·갱신", "-"); await loadAll(); toast("초기 데이터를 반영했습니다.");
   } catch (e) { toast(F.isDenied(e) ? "권한이 없습니다." : "초기 데이터를 반영하지 못했습니다."); }
+}
+
+/* ---------- 팀 모집 현황 ---------- */
+const TRACKS = window.TRACKS || {};
+const teamState = { apps: {}, loaded: false };
+const stLabel = { closed: "모집 전", open: "모집 중", finalized: "확정", ended: "마감" };
+const tsText = t => { if (!t) return ""; const d = t.toDate ? t.toDate() : new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
+async function loadTeams() {
+  $("#tmTbl").innerHTML = '<tr><td class="hint">불러오는 중입니다.</td></tr>';
+  await Promise.all(PRDS.map(async p => {
+    try {
+      const [prd, apps] = await Promise.all([F.getDoc(P.prd(p.id)), F.getDocs(F.query(P.apps(p.id), F.orderBy("at")))]);
+      rows[p.id] = rows[p.id] || {};
+      rows[p.id].prd = prd.exists() ? prd.data() : null;
+      teamState.apps[p.id] = apps.docs.map(d => ({ uid: d.id, ...d.data() }));
+    } catch { teamState.apps[p.id] = teamState.apps[p.id] || []; }
+  }));
+  teamState.loaded = true; renderTeams();
+}
+function teamRows() {
+  const tr = $("#tmTrack").value, st = $("#tmStatus").value;
+  return PRDS.map(p => {
+    const prd = (rows[p.id] || {}).prd, t = (prd && prd.team) || { status: "closed", capacity: 3, members: [] };
+    return { p, prd, t, status: t.status || "closed", apps: teamState.apps[p.id] || [] };
+  }).filter(r => (tr === "all" || (r.p.track || "B") === tr) && (st === "all" || r.status === st));
+}
+function renderTeams() {
+  const all = PRDS.map(p => ((rows[p.id] || {}).prd || {}).team || { status: "closed" });
+  const cnt = k => all.filter(t => (t.status || "closed") === k).length;
+  const appTotal = Object.values(teamState.apps).reduce((n, a) => n + a.length, 0);
+  const selTotal = all.reduce((n, t) => n + ((t.members || []).length), 0);
+  $("#tmSum").innerHTML = [["모집 중", cnt("open"), "open"], ["확정", cnt("finalized"), "finalized"], ["모집 전", cnt("closed"), "closed"], ["마감", cnt("ended"), "ended"],
+    ["전체 신청", `${appTotal}명`, ""], ["선정", `${selTotal}명`, ""]]
+    .map(([l, v, k]) => `<div class="tm-box ${k}"><small>${l}</small><b>${typeof v === "number" ? v + "편" : v}</b></div>`).join("");
+
+  const list = teamRows();
+  if (!list.length) { $("#tmTbl").innerHTML = '<tr><td class="hint">조건에 맞는 PRD가 없습니다.</td></tr>'; return; }
+  $("#tmTbl").innerHTML = `<thead><tr><th>PRD</th><th>상태</th><th>팀 구성 (작성자 포함)</th><th>신청자</th><th>마지막 신청</th></tr></thead><tbody>${list.map(({ p, prd, t, status, apps }) => {
+    const cap = t.capacity || 3, mem = t.members || [];
+    const seats = [`<span class="tm-seat owner">1 ${esc(p.name)}</span>`]
+      .concat(mem.map((m, i) => `<span class="tm-seat">${i + 2} ${esc(m.name)} <small>${esc(m.org)}</small></span>`))
+      .concat(Array.from({ length: Math.max(0, cap - 1 - mem.length) }, (_, i) => `<span class="tm-seat empty">${mem.length + i + 2} 빈자리</span>`)).join("");
+    const sel = new Set(mem.map(m => m.uid));
+    const appsHtml = apps.length ? apps.map(a => `<div class="tm-app${sel.has(a.uid) ? " on" : ""}"><b>${esc(a.name)}</b> <span class="hint">${esc(a.org)}</span>${sel.has(a.uid) ? ' <span class="sel">선정</span>' : ""}${a.note ? `<br><span class="hint">${esc(a.note)}</span>` : ""}</div>`).join("") : '<span class="hint">없음</span>';
+    const last = apps.length ? tsText(apps[apps.length - 1].at) : "";
+    return `<tr><td><span class="trk ${p.track || "B"}">${esc((TRACKS[p.track || "B"] || {}).label || "")}</span> <b>${esc(p.org)} ${esc(p.name)}</b><br><span class="hint">${esc(p.title)}</span>${t.teamName ? `<br><span class="hint">팀 이름: ${esc(t.teamName)}</span>` : ""}</td>
+      <td><span class="tm-st ${status}">${prd ? stLabel[status] || status : "초기 데이터 없음"}</span></td>
+      <td><div class="tm-seats">${seats}</div></td>
+      <td><b>${apps.length}명</b><div class="tm-apps">${appsHtml}</div></td>
+      <td class="hint">${last}</td></tr>`;
+  }).join("")}</tbody>`;
+}
+function teamCsv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["번호", "트랙", "PRD", "작성자 소속", "작성자", "팀 상태", "팀 이름", "신청자 이름", "신청자 소속", "한마디", "선정", "신청 시각"].map(q).join(",")];
+  teamRows().forEach(({ p, t, status, apps }) => {
+    const sel = new Set((t.members || []).map(m => m.uid));
+    const base = [p.id, (TRACKS[p.track || "B"] || {}).label || p.track, p.title, p.org, p.name, stLabel[status] || status, t.teamName || ""];
+    if (!apps.length) lines.push(base.concat(["", "", "", "", ""]).map(q).join(","));
+    apps.forEach(a => lines.push(base.concat([a.name, a.org, a.note || "", sel.has(a.uid) ? "선정" : "", tsText(a.at)]).map(q).join(",")));
+  });
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `팀모집현황_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
 
 /* ---------- 제출 링크 ---------- */
@@ -232,6 +297,9 @@ function start() {
   $("#btnRefresh").addEventListener("click", () => { loadAll(); loadLogs(); });
   $("#btnSeed").addEventListener("click", seed);
   $("#btnLinks").addEventListener("click", saveLinks);
+  $("#tmTrack").innerHTML = '<option value="all">트랙 전체</option>' + Object.entries(TRACKS).map(([k, v]) => `<option value="${k}">${esc(v.label)} ${esc(v.name)}</option>`).join("");
+  $("#tmTrack").addEventListener("change", renderTeams); $("#tmStatus").addEventListener("change", renderTeams);
+  $("#btnTeams").addEventListener("click", loadTeams); $("#btnTeamCsv").addEventListener("click", teamCsv);
   $("#lnkFinal").addEventListener("input", e => { $("#lnkTest").href = e.target.value || "#"; });
   $("#pwFile").addEventListener("change", e => { if (e.target.files[0]) readPwFile(e.target.files[0]); });
   $("#btnPwSeed").addEventListener("click", seedPasswords);

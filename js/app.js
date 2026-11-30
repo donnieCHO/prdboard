@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=26fbd5c9";
-import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=26fbd5c9";
+import * as F from "./fb.js?v=4ae07a7f";
+import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=4ae07a7f";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -155,7 +155,7 @@ async function openDoc(id, tab = "doc") {
 async function loadDoc(id) {
   try {
     if (!S.docCache[id]) {
-      const r = await fetch(`docs/${id}.html?v=26fbd5c9`);
+      const r = await fetch(`docs/${id}.html?v=4ae07a7f`);
       if (!r.ok) throw new Error(r.status);
       S.docCache[id] = await r.text();
     }
