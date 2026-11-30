@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=cf452686";
-import { $, $$, esc, timeAgo, toast } from "./util.js?v=cf452686";
+import * as F from "./fb.js?v=26fbd5c9";
+import { $, $$, esc, timeAgo, toast } from "./util.js?v=26fbd5c9";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -27,7 +27,7 @@ async function checkAdmin(u) {
     if (!a.exists()) throw { code: "permission-denied" };
     $("#loginMsg").textContent = `${u.email} 계정으로 로그인했습니다.`;
     $("#adminArea").hidden = false;
-    loadAll(); loadLogs();
+    loadAll(); loadLogs(); loadLinkForm();
   } catch {
     $("#adminArea").hidden = true;
     $("#loginMsg").innerHTML = `${esc(u.email || "")} 계정은 관리자로 등록되어 있지 않습니다.<br>
@@ -61,7 +61,7 @@ function renderTable() {
     const team = !r.prd ? '<span class="hint">초기 데이터 없음</span>'
       : `${teamLabel[t.status] || t.status} · ${1 + (t.members || []).length}/${t.capacity}${t.teamName ? `<br><span class="hint">${esc(t.teamName)}</span>` : ""}`;
     return `<tr>
-      <td><b>${esc(p.org)} ${esc(p.name)}</b><br><span class="hint">${esc(p.title)}</span></td>
+      <td><span class="trk ${p.track || "B"}">${esc(((window.TRACKS || {})[p.track || "B"] || {}).label || "TRACK " + (p.track || "B"))}</span> <b>${esc(p.org)} ${esc(p.name)}</b><br><span class="hint">${esc(p.title)}</span></td>
       <td>${pw} ${s ? `<button class="btn small" data-a="reveal" data-id="${p.id}">${reveal[p.id] ? "가리기" : "보기"}</button>` : ""}</td>
       <td>${set}</td><td>${team}</td><td>${r.apps ?? ""}</td><td>${r.likes ?? ""}</td><td>${r.comments ?? ""}</td>
       <td><div class="actions" style="justify-content:flex-start">
@@ -116,12 +116,32 @@ async function seed() {
   try {
     for (const p of PRDS) {
       const ref = P.prd(p.id), cur = await F.getDoc(ref);
-      if (cur.exists()) await F.updateDoc(ref, { org: p.org, name: p.name, title: p.title });
-      else await F.setDoc(ref, { org: p.org, name: p.name, title: p.title, passwordSet: false, createdAt: F.serverTimestamp(),
+      if (cur.exists()) await F.updateDoc(ref, { org: p.org, name: p.name, title: p.title, track: p.track || "B" });
+      else await F.setDoc(ref, { org: p.org, name: p.name, title: p.title, track: p.track || "B", passwordSet: false, createdAt: F.serverTimestamp(),
         team: { status: "closed", capacity: 3, members: [], teamName: "" } });
     }
     await log("초기 데이터 만들기·갱신", "-"); await loadAll(); toast("초기 데이터를 반영했습니다.");
   } catch (e) { toast(F.isDenied(e) ? "권한이 없습니다." : "초기 데이터를 반영하지 못했습니다."); }
+}
+
+/* ---------- 제출 링크 ---------- */
+const DEF_LINKS = window.LINKS || {};
+const okUrl = u => !u || (/^https:\/\/[^\s]+$/.test(u) && u.length <= 500);
+async function loadLinkForm() {
+  let L = {};
+  try { const c = await F.getDoc(P.config()); if (c.exists()) L = c.data().links || {}; } catch { /* 없음 */ }
+  $("#lnkFinal").value = L.finalSubmit || DEF_LINKS.finalSubmit || "";
+  $("#lnkPrd").value = L.prdSubmit || DEF_LINKS.prdSubmit || "";
+  $("#lnkTest").href = $("#lnkFinal").value || "#";
+}
+async function saveLinks() {
+  const finalSubmit = $("#lnkFinal").value.trim(), prdSubmit = $("#lnkPrd").value.trim();
+  if (!okUrl(finalSubmit) || !okUrl(prdSubmit)) { $("#lnkMsg").textContent = "https:// 로 시작하는 주소를 넣어 주세요."; return; }
+  try {
+    await F.setDoc(P.config(), { links: { finalSubmit, prdSubmit }, updatedAt: F.serverTimestamp(), updatedBy: user.email || user.uid });
+    await log("제출 링크 변경", "-", finalSubmit);
+    $("#lnkMsg").textContent = "저장했습니다. 제출함을 새로고침하면 반영됩니다."; $("#lnkTest").href = finalSubmit || "#"; loadLogs();
+  } catch (e) { $("#lnkMsg").textContent = F.isDenied(e) ? "권한이 없습니다. 보안 규칙을 최신으로 게시했는지 확인해 주세요." : "저장하지 못했습니다."; }
 }
 
 /* ---------- 기본 비밀번호 일괄 등록 ---------- */
@@ -205,12 +225,14 @@ async function loadLogs() {
 /* ---------- 시작 ---------- */
 function start() {
   if (!enabled) { $("#loginMsg").textContent = "js/firebase-config.js에 Firebase 설정값을 먼저 넣어 주세요."; $("#btnLogin").disabled = true; return; }
-  $("#cmtPrd").innerHTML = PRDS.map(p => `<option value="${p.id}">${esc(p.org)} ${esc(p.name)} · ${esc(p.title)}</option>`).join("");
+  $("#cmtPrd").innerHTML = PRDS.map(p => `<option value="${p.id}">[${esc(p.track || "B")}] ${esc(p.org)} ${esc(p.name)} · ${esc(p.title)}</option>`).join("");
   $("#cmtPrd").addEventListener("change", loadComments);
   $("#btnLogin").addEventListener("click", () => F.signInWithPopup(F.auth, new F.GoogleAuthProvider()).catch(() => toast("로그인하지 못했습니다.")));
   $("#btnLogout").addEventListener("click", () => F.signOut(F.auth).then(() => location.reload()));
   $("#btnRefresh").addEventListener("click", () => { loadAll(); loadLogs(); });
   $("#btnSeed").addEventListener("click", seed);
+  $("#btnLinks").addEventListener("click", saveLinks);
+  $("#lnkFinal").addEventListener("input", e => { $("#lnkTest").href = e.target.value || "#"; });
   $("#pwFile").addEventListener("change", e => { if (e.target.files[0]) readPwFile(e.target.files[0]); });
   $("#btnPwSeed").addEventListener("click", seedPasswords);
   document.addEventListener("click", e => {

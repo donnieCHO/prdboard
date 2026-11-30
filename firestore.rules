@@ -151,6 +151,18 @@ service cloud.firestore {
       }
     }
 
+    // ---------- 사이트 설정: 제출 링크 (누구나 읽기, 관리자만 쓰기) ----------
+    match /config/{id} {
+      function okUrl(u) { return u is string && u.size() <= 500 && (u == '' || u.matches('^https://[^ ]+$')); }
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['links','updatedAt','updatedBy'])
+        && request.resource.data.links is map
+        && request.resource.data.links.keys().hasOnly(['finalSubmit','prdSubmit'])
+        && (!('finalSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.finalSubmit))
+        && (!('prdSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.prdSubmit));
+    }
+
     // ---------- 관리자 작업 기록 ----------
     match /adminLogs/{id} {
       allow read, create: if isAdmin();

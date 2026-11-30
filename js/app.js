@@ -1,12 +1,14 @@
-import * as F from "./fb.js?v=cf452686";
-import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=cf452686";
+import * as F from "./fb.js?v=26fbd5c9";
+import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=26fbd5c9";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
+const TRACKS = window.TRACKS || { B: { label: "TRACK B", name: "" } };
+const trackOf = d => d.track || "B";
 const byId = Object.fromEntries(PRDS.map(p => [p.id, p]));
 
 const S = {
-  uid: null, filter: "all", q: "",
+  uid: null, filter: "all", q: "", track: "all",
   prd: {},            // Firestore prds 문서 (실시간)
   likeCount: {}, myLike: {}, commentCount: {},
   author: {},         // prdId -> 이 브라우저가 작성자로 확인되었는지
@@ -39,13 +41,30 @@ function likeBtn(id, cls = "") {
   const n = S.likeCount[id] ?? 0, on = !!S.myLike[id];
   return `<button class="chipbtn ${on ? "liked" : ""} ${cls}" data-like="${id}" aria-pressed="${on}" aria-label="좋아요 ${n}개" ${enabled ? "" : "disabled"}>${ICON.heart}<span>${n}</span></button>`;
 }
+/* ---------------- 트랙 ---------------- */
+const trkTag = d => `<span class="trk ${trackOf(d)}">${esc((TRACKS[trackOf(d)] || {}).label || trackOf(d))}</span>`;
+function renderTracks() {
+  const c = k => PRDS.filter(d => k === "all" || trackOf(d) === k).length;
+  $("#tracks").innerHTML = [["all", "<b>전체</b>"]]
+    .concat(Object.entries(TRACKS).map(([k, v]) => [k, `<b>${esc(v.label)}</b>${esc(v.name)}`]))
+    .map(([k, h]) => `<button data-track="${k}" aria-pressed="${k === S.track}">${h}<em>${c(k)}편</em></button>`).join("");
+}
+function setTrack(k) {
+  S.track = TRACKS[k] || k === "all" ? k : "all"; store.set("prd.track", S.track);
+  renderTracks(); renderCards();
+}
+
 function renderCards() {
-  const list = PRDS.filter(d =>
+  const inTrack = PRDS.filter(d => S.track === "all" || trackOf(d) === S.track);
+  const n = { all: inTrack.length };
+  ["교사", "학생", "교사·학생"].forEach(k => { n[k] = inTrack.filter(d => d.target.includes(k)).length; });
+  $$("[data-count]").forEach(el => { el.textContent = `${n[el.dataset.count]}편`; });
+  const list = inTrack.filter(d =>
     (S.filter === "all" || d.target.includes(S.filter)) &&
     (!S.q || [d.org, d.name, d.title, d.concept, d.feature, d.target_note].join(" ").toLowerCase().includes(S.q)));
   $("#grid").innerHTML = list.length ? list.map(d => `
     <article class="card glass">
-      <div class="top"><span class="org">${esc(d.org)}</span><span class="name">${esc(d.name)}</span>${isNew(d) ? '<span class="new" title="새로 추가된 PRD">NEW</span>' : ""}<span class="aud ${kind(d.target)}">${audText(d.target)}</span></div>
+      <div class="top">${trkTag(d)}<span class="org">${esc(d.org)}</span><span class="name">${esc(d.name)}</span>${isNew(d) ? '<span class="new" title="새로 추가된 PRD">NEW</span>' : ""}<span class="aud ${kind(d.target)}">${audText(d.target)}</span></div>
       <h2>${esc(d.title)}</h2>
       <dl class="facts">
         <div><dt>컨셉</dt><dd>${esc(d.concept)}</dd></div>
@@ -58,8 +77,11 @@ function renderCards() {
         ${teamBtn(d.id)}
       </div>
       <button class="open" data-open="${d.id}" data-tab="doc">전체 PRD 문서 보기</button>
-    </article>`).join("") : '<p class="empty glass">찾는 과제가 없습니다. 다른 낱말로 찾아보세요.</p>';
-  $("#tally").textContent = S.filter === "all" && !S.q ? `제출된 과제 ${PRDS.length}편` : `${list.length}편을 찾았습니다`;
+    </article>`).join("") : `<p class="empty glass">${!inTrack.length && S.track !== "all"
+        ? `${esc(TRACKS[S.track].label)} ${esc(TRACKS[S.track].name)} PRD는 아직 올라오지 않았습니다. 「PRD 제출하기」로 올려 주세요.`
+        : "찾는 과제가 없습니다. 다른 낱말로 찾아보세요."}</p>`;
+  const tname = S.track === "all" ? "제출된 과제" : `${TRACKS[S.track].label} ${TRACKS[S.track].name}`;
+  $("#tally").textContent = S.filter === "all" && !S.q ? `${tname} ${inTrack.length}편` : `${list.length}편을 찾았습니다`;
 }
 
 /* ---------------- 좋아요 ---------------- */
@@ -133,7 +155,7 @@ async function openDoc(id, tab = "doc") {
 async function loadDoc(id) {
   try {
     if (!S.docCache[id]) {
-      const r = await fetch(`docs/${id}.html?v=cf452686`);
+      const r = await fetch(`docs/${id}.html?v=26fbd5c9`);
       if (!r.ok) throw new Error(r.status);
       S.docCache[id] = await r.text();
     }
@@ -524,6 +546,7 @@ function restoreDrafts(root) {
 /* ---------------- 이벤트 ---------------- */
 function bind() {
   document.addEventListener("click", e => {
+    const tr = e.target.closest("[data-track]"); if (tr) { setTrack(tr.dataset.track); return; }
     const like = e.target.closest("[data-like]"); if (like) { toggleLike(like.dataset.like); return; }
     const op = e.target.closest("[data-open]"); if (op) { openDoc(op.dataset.open, op.dataset.tab); return; }
     const act = e.target.closest("[data-act]");
@@ -582,8 +605,18 @@ async function syncClock() {
   } catch { /* 서버 시각을 못 얻으면 브라우저 시각 사용 */ }
 }
 
+/* ---------------- 제출 링크: 관리자 화면에서 정한 주소(config/site)를 우선 사용 ---------------- */
+function applyLinks(L) {
+  if (!L) return;
+  $$("[data-link]").forEach(a => { const u = L[a.dataset.link]; if (typeof u === "string" && /^https:\/\//.test(u)) a.href = u; });
+}
+async function loadLinks() {
+  try { const c = await F.getDoc(P.config()); if (c.exists()) applyLinks(c.data().links); } catch { /* links.js 값 유지 */ }
+}
+
 async function start() {
-  bind(); renderCards(); syncClock();
+  S.track = store.get("prd.track", "all"); if (S.track !== "all" && !TRACKS[S.track]) S.track = "all";
+  bind(); renderTracks(); renderCards(); syncClock();
   const hash = location.hash.slice(1);
   if (byId[hash]) openDoc(hash);
   if (!enabled) { $("#offline").hidden = false; return; }
@@ -597,7 +630,7 @@ async function start() {
     snap.docs.forEach(d => { S.prd[d.id] = d.data(); });
     renderCards(); if (S.openId) { renderTeam(); paintTeamTab(); }
   }, () => {});
-  loadCounts();
+  loadCounts(); loadLinks();
   if (S.openId) openDoc(S.openId, S.tab);
 }
 start();

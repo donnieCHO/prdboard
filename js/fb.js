@@ -7,7 +7,7 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit,
   onSnapshot, writeBatch, serverTimestamp, getCountFromServer, getDocs, addDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=cf452686";
+import { firebaseConfig } from "./firebase-config.js?v=26fbd5c9";
 
 export const enabled = !!(firebaseConfig && firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith("YOUR"));
 export let auth = null, db = null;
@@ -39,6 +39,7 @@ export const P = {
   app: (id, uid) => doc(db, "prds", id, "applications", uid),
   admin: uid => doc(db, "admins", uid),
   logs: () => collection(db, "adminLogs"),
+  config: () => doc(db, "config", "site"),
 };
 
 export const isDenied = e => e && (e.code === "permission-denied" || /permission/i.test(e.message || ""));
