@@ -33,7 +33,7 @@ a{color:var(--label)}
 
 /* ---------- 히어로: 포스터 상단 ---------- */
 .hero{position:relative;color:#fff;overflow:hidden;
-  background:url("../img/hero-bg.jpg?v=4ae07a7f") center/cover no-repeat,linear-gradient(135deg,#2B3C9F,#3550B8 60%,#5A7FD8)}
+  background:url("../img/hero-bg.jpg?v=bf85eb44") center/cover no-repeat,linear-gradient(135deg,#2B3C9F,#3550B8 60%,#5A7FD8)}
 .hero::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:rgba(255,255,255,.18)}
 @media (prefers-color-scheme:dark){.hero{background-color:#1E2B7E}.hero::before{content:"";position:absolute;inset:0;background:rgba(6,10,40,.28)}}
 .hero-in{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:34px 20px 48px}
@@ -61,6 +61,49 @@ a{color:var(--label)}
   background:var(--lime);padding:13px 22px;border-radius:10px;box-shadow:0 6px 18px -8px rgba(0,0,0,.45)}
 .submit small{font-weight:600;font-size:13px;opacity:.75}
 .submit{white-space:nowrap}
+
+/* ---------- 공지·일정 띠 ---------- */
+.notice-bar{background:var(--surface-2);border-bottom:1px solid var(--line)}
+.notice-in{max-width:1180px;margin:0 auto;padding:12px 20px;display:flex;gap:14px;align-items:flex-start}
+.notice-tag{flex:0 0 auto;font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:4px;background:var(--lime);color:var(--lime-ink)}
+#noticeList{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14.5px}
+#noticeList li{display:flex;gap:10px;flex-wrap:wrap}
+#noticeList b{color:var(--label);font-weight:800;min-width:8.5em}
+#noticeList a{font-weight:700}
+.notice-preview{margin:12px 0 0;padding-left:18px;font-size:14px;color:var(--ink-2)}
+
+/* ---------- 정렬·작은 표시 ---------- */
+.sort{flex:0 0 auto;margin:12px 0;border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:14px;padding:0 10px;border-radius:10px;min-height:42px}
+.chipbtn.newapp{background:var(--red);border-color:var(--red);color:#fff}
+.done-tag{display:inline-flex;align-items:center;font-size:12.5px;font-weight:800;padding:5px 10px;border-radius:8px;background:var(--cobalt-soft);color:var(--label);border:1px solid var(--cobalt)}
+.linkbtn{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--label);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.hero .linkbtn{color:var(--lime)}
+
+/* ---------- 최종 결과물 ---------- */
+.final-box{margin:0 0 22px;border-color:var(--cobalt)}
+.final-box.done{background:var(--cobalt-soft)}
+.final-ok{margin:0 0 6px}
+.final-ok b{display:inline-block;font-size:13px;font-weight:800;padding:3px 10px;border-radius:6px;background:var(--cobalt);color:#fff}
+
+/* ---------- 요청 ---------- */
+.req-sheet{top:auto;max-height:92vh;height:auto;width:min(720px,100%)}
+.req-sheet .paper{max-height:calc(92vh - 90px)}
+.req-sheet .row label,.req-sheet label{display:grid;gap:4px;flex:1 1 200px}
+.req-st{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:5px;border:1px solid var(--line);white-space:nowrap}
+.req-st.new{background:var(--red);border-color:var(--red);color:#fff}
+.req-st.doing{background:var(--lime);border-color:var(--lime);color:var(--lime-ink)}
+.req-st.done{color:var(--ink-3)}
+.req-item .who{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.req-item .body{white-space:pre-wrap;margin:6px 0;font-size:14.5px}
+.admin-jump{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0}
+.admin-jump a{font-size:13.5px;font-weight:700;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);text-decoration:none;color:var(--ink)}
+.admin-jump a b{display:inline-block;min-width:20px;text-align:center;font-size:12px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;margin-left:4px}
+.req-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0;background:var(--surface-2)}
+.req-card.new{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.req-card.done{opacity:.75}
+.req-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.req-body{white-space:pre-wrap;margin:8px 0;font-size:15px}
+
 @media (max-width:720px){.hero-row .submit{width:100%;justify-content:center}}
 @media (max-width:420px){.hero-row .submit small{display:none}}
 .submit:hover{filter:brightness(1.05)}
@@ -163,7 +206,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 70px}
 @keyframes up{from{transform:translate(-50%,60%)}to{transform:translate(-50%,0)}}
 .grab{display:none}
 .bar{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:18px 18px 0 24px;flex:0 0 auto;color:#fff;
-  background:url("../img/hero-bg.jpg?v=4ae07a7f") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8)}
+  background:url("../img/hero-bg.jpg?v=bf85eb44") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8)}
 .bar .t{flex:1;min-width:180px;padding-bottom:6px}
 .bar .t b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .t span{font-size:13.5px;font-weight:600;opacity:.88}
@@ -319,7 +362,7 @@ details.box summary{cursor:pointer}
 .tm-app{font-size:13px;padding:4px 8px;border-radius:6px;background:var(--surface-2)}
 .tm-app.on{box-shadow:inset 3px 0 0 var(--cobalt)}
 .mono{font-family:"D2Coding",Consolas,Menlo,monospace}
-.admin-top{background:url("../img/hero-bg.jpg?v=4ae07a7f") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8);color:#fff}
+.admin-top{background:url("../img/hero-bg.jpg?v=bf85eb44") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8);color:#fff}
 .admin-top .admin{padding-bottom:28px}
 .admin-top .hint,.admin-top a{color:#fff}
 
@@ -329,7 +372,9 @@ details.box summary{cursor:pointer}
   .filters{max-width:none}
   .filters button{padding:12px 6px 11px 0}
   .filters button b{font-size:17px}
-  .find{flex:1 1 auto;margin:0 0 12px}
+  .find{flex:1 1 auto;margin:0 0 8px}
+  .sort{margin:0 0 12px;width:100%}
+  .notice-in{flex-direction:column;gap:8px}
   /* 좁은 화면: 단계 상자를 세로로 쌓고 연결선도 세로로 */
   .flow{flex-direction:column;align-items:stretch;overflow:visible;padding:0;margin-top:26px}
   .flow li{flex-direction:column;align-items:stretch}

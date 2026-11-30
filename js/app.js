@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=4ae07a7f";
-import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=4ae07a7f";
+import * as F from "./fb.js?v=bf85eb44";
+import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=bf85eb44";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -17,7 +17,15 @@ const S = {
   editing: null,      // 수정 중인 덧글 id
   applyOpen: false, applyEdit: false, pwChange: false,
   draft: {}, docCache: {}, busy: false, usedDefault: {},
+  sort: "base", newApps: {}, finalEdit: false, req: { kind: "", prdId: "" },
 };
+// 이 브라우저에서 작성자로 확인한 PRD 목록(새 신청 표시용). 보안 장치가 아니라 화면 편의용입니다.
+const authorOf = () => store.get("prd.authorOf", []);
+const rememberAuthor = (id, on) => {
+  const a = new Set(authorOf()); on ? a.add(id) : a.delete(id); store.set("prd.authorOf", [...a]);
+};
+const seenKey = id => `prd.seenApps.${id}`;
+const tsMs = t => !t ? 0 : t.toMillis ? t.toMillis() : typeof t === "number" ? t : Date.parse(t) || 0;
 
 const me = () => store.get("prd.me", { org: "", name: "" });
 const saveMe = (org, name) => store.set("prd.me", { org, name });
@@ -62,6 +70,13 @@ function renderCards() {
   const list = inTrack.filter(d =>
     (S.filter === "all" || d.target.includes(S.filter)) &&
     (!S.q || [d.org, d.name, d.title, d.concept, d.feature, d.target_note].join(" ").toLowerCase().includes(S.q)));
+  const order = PRDS.map(p => p.id);
+  const sorters = {
+    likes: (a, b) => (S.likeCount[b.id] || 0) - (S.likeCount[a.id] || 0),
+    comments: (a, b) => (S.commentCount[b.id] || 0) - (S.commentCount[a.id] || 0),
+    recent: (a, b) => order.indexOf(b.id) - order.indexOf(a.id),
+  };
+  if (sorters[S.sort]) list.sort((a, b) => sorters[S.sort](a, b) || order.indexOf(a.id) - order.indexOf(b.id));
   $("#grid").innerHTML = list.length ? list.map(d => `
     <article class="card glass">
       <div class="top">${trkTag(d)}<span class="org">${esc(d.org)}</span><span class="name">${esc(d.name)}</span>${isNew(d) ? '<span class="new" title="새로 추가된 PRD">NEW</span>' : ""}<span class="aud ${kind(d.target)}">${audText(d.target)}</span></div>
@@ -75,6 +90,8 @@ function renderCards() {
         ${likeBtn(d.id)}
         <button class="chipbtn" data-open="${d.id}" data-tab="comments" aria-label="덧글 보기">${ICON.chat}<span>${S.commentCount[d.id] ?? 0}</span></button>
         ${teamBtn(d.id)}
+        ${S.newApps[d.id] ? `<button class="chipbtn newapp" data-open="${d.id}" data-tab="team">새 신청 ${S.newApps[d.id]}</button>` : ""}
+        ${finalDone(d.id) ? `<span class="done-tag" title="최종 결과물 제출 완료">결과물 제출</span>` : ""}
       </div>
       <button class="open" data-open="${d.id}" data-tab="doc">전체 PRD 문서 보기</button>
     </article>`).join("") : `<p class="empty glass">${!inTrack.length && S.track !== "all"
@@ -120,7 +137,7 @@ async function loadCounts() {
 /* ---------------- 원문 시트 ---------------- */
 async function openDoc(id, tab = "doc") {
   const d = byId[id]; if (!d) return;
-  S.openId = id; S.replyFor = null; S.editing = null; S.applyOpen = false; S.applyEdit = false; S.pwChange = false; S.comments = []; S.apps = []; S.appsLoaded = false;
+  S.openId = id; S.replyFor = null; S.editing = null; S.applyOpen = false; S.applyEdit = false; S.pwChange = false; S.finalEdit = false; S.comments = []; S.apps = []; S.appsLoaded = false;
   $("#vtitle").textContent = d.title;
   $("#vwho").textContent = `${d.org} ${d.name}`;
   $("#vlike").outerHTML = likeBtn(id).replace("<button", '<button id="vlike"');
@@ -138,6 +155,7 @@ async function openDoc(id, tab = "doc") {
   if (!enabled || !S.uid) return;
 
   try { S.author[id] = (await F.getDoc(P.key(id, S.uid))).exists(); } catch { S.author[id] = false; }
+  rememberAuthor(id, S.author[id]);
   if (S.openId !== id) return;
   S.unsub.push(F.onSnapshot(F.query(P.comments(id), F.orderBy("createdAt")), snap => {
     S.comments = snap.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: "estimate" }) }));
@@ -148,6 +166,7 @@ async function openDoc(id, tab = "doc") {
   S.unsub.push(F.onSnapshot(F.query(P.apps(id), F.orderBy("at")), snap => {
     S.apps = snap.docs.map(x => ({ id: x.id, ...x.data({ serverTimestamps: "estimate" }) }));
     S.appsLoaded = true;
+    markAppsSeen();
     renderTeam();
   }, () => {}));
   renderComments(); renderTeam();
@@ -155,7 +174,7 @@ async function openDoc(id, tab = "doc") {
 async function loadDoc(id) {
   try {
     if (!S.docCache[id]) {
-      const r = await fetch(`docs/${id}.html?v=4ae07a7f`);
+      const r = await fetch(`docs/${id}.html?v=bf85eb44`);
       if (!r.ok) throw new Error(r.status);
       S.docCache[id] = await r.text();
     }
@@ -170,6 +189,13 @@ function closeDoc() {
   document.body.style.overflow = "";
   history.replaceState(null, "", location.pathname + location.search);
 }
+function markAppsSeen() {
+  const id = S.openId;
+  if (!id || S.tab !== "team" || !S.author[id] || !S.appsLoaded) return;
+  const last = Math.max(0, ...S.apps.map(a => tsMs(a.at)));
+  store.set(seenKey(id), Math.max(last, store.get(seenKey(id), 0)));
+  if (S.newApps[id]) { S.newApps[id] = 0; renderCards(); }
+}
 function setTab(tab) {
   S.tab = tab;
   const btns = $$("#tabs button");
@@ -180,6 +206,7 @@ function setTab(tab) {
   });
   ["doc", "comments", "team"].forEach(t => { $("#pane-" + t).hidden = t !== tab; });
   $("#paper").scrollTop = 0;
+  markAppsSeen();
 }
 
 /* ---------------- 덧글 ---------------- */
@@ -345,7 +372,8 @@ function renderTeam() {
   seatHTML.push(`<div class="seat filled owner"><span class="no">1</span><div><small>작성자</small><b>${esc(info.name)}</b> <span>${esc(info.org)}</span></div></div>`);
   t.members.forEach((m, i) => {
     const gone = S.appsLoaded && !S.apps.some(a => a.id === m.uid);
-    seatHTML.push(`<div class="seat filled"><span class="no">${i + 2}</span><div><small>팀원</small><b>${esc(m.name)}</b> <span>${esc(m.org)}</span>${gone ? '<em class="warn">신청을 취소했습니다</em>' : ""}</div></div>`);
+    const drop = gone && author && t.status === "open" ? `<button class="btn small" data-act="pick" data-uid="${esc(m.uid)}">자리 비우기</button>` : "";
+    seatHTML.push(`<div class="seat filled"><span class="no">${i + 2}</span><div><small>팀원</small><b>${esc(m.name)}</b> <span>${esc(m.org)}</span>${gone ? '<em class="warn">신청을 취소했습니다</em>' : ""}${drop}</div></div>`);
   });
   for (let i = t.members.length; i < slots; i++) {
     const body = canApply ? `<button class="btn small primary" data-act="apply-open">이 팀에 신청하기</button>`
@@ -426,11 +454,12 @@ function renderTeam() {
         <p><b>처음 비밀번호는 연수 신청 때 적은 휴대전화 번호 뒷자리 4자리</b>입니다. 예: 010-1234-<b>5678</b> → <b>5678</b></p>
         <p>작성자 확인을 마치면 다른 사람이 알 수 없는 비밀번호로 바꿔 주세요.</p>
       </div>
-      <form class="form" data-kind="pw-verify" style="margin-top:12px"><input class="in" type="password" data-f="pw" inputmode="numeric" placeholder="휴대전화 뒷자리 4자리 또는 바꾼 비밀번호" autocomplete="current-password" aria-label="작성자 비밀번호">
+      <form class="form" data-kind="pw-verify" style="margin-top:12px"><input class="in" type="password" data-f="pw" placeholder="휴대전화 뒷자리 4자리 또는 바꾼 비밀번호" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-label="작성자 비밀번호">
         <div class="actions"><span class="counter">확인이 안 되면 연수 운영진에게 초기화를 요청해 주세요.</span><button class="btn primary" type="submit">작성자 확인</button></div></form></details>`;
   }
 
   pane.innerHTML = `
+    ${finalBlock(id, author)}
     <h3 class="sec-title">팀 만들기${t.teamName ? ` · ${esc(t.teamName)}` : ""}</h3>
     ${t.status === "ended" ? "" : `<ol class="steps" aria-label="팀 만들기 단계">${steps}</ol>`}
     <p class="hint">${statusText}</p>
@@ -439,20 +468,62 @@ function renderTeam() {
   restoreDrafts(pane);
 }
 
+/* ---------------- 최종 결과물 제출 ----------------
+   파일은 「최종 결과물 제출」 드라이브 폴더에 올리고, 작성자가 여기서 「제출 완료」를 표시한다(결과물 링크·메모는 선택). */
+const finalOf = id => (S.prd[id] && S.prd[id].final) || null;
+const finalDone = id => !!(finalOf(id) && finalOf(id).submitted);
+const okUrl = u => !u || (/^https:\/\/[^\s]+$/.test(u) && u.length <= 500);
+function finalBlock(id, author) {
+  const f = finalOf(id), done = finalDone(id);
+  const drive = `<a class="btn small" data-link="finalSubmit" href="${esc(currentLink("finalSubmit"))}" target="_blank" rel="noopener">최종 결과물 제출 폴더 열기</a>`;
+  let body;
+  if (done && !(author && S.finalEdit)) {
+    body = `<p class="final-ok"><b>제출 완료</b> <span class="hint">${f.submittedAt ? timeAgo(f.submittedAt) : ""}</span></p>
+      ${f.url ? `<p><a class="btn small primary" href="${esc(f.url)}" target="_blank" rel="noopener">결과물 열기</a></p>` : ""}
+      ${f.note ? `<p class="hint">${esc(f.note)}</p>` : ""}
+      ${author ? `<div class="actions" style="justify-content:flex-start"><button class="btn small" data-act="final-edit">고치기</button><button class="btn small danger" data-act="final-undo">제출 취소</button></div>` : ""}`;
+  } else if (author) {
+    body = `<p class="hint">파일은 아래 드라이브 폴더에 올리고, 다 올렸으면 「제출 완료」를 눌러 주세요. 결과물 주소(배포한 앱, 영상 등)가 있으면 함께 적습니다.</p>
+      <form class="form" data-kind="final" style="margin-top:10px">
+        <input class="in" data-f="url" data-draft="final-url" type="url" inputmode="url" maxlength="500" placeholder="결과물 주소 (선택, https://로 시작)" value="${esc((f && f.url) || "")}" aria-label="결과물 주소">
+        <input class="in" data-f="note" data-draft="final-note" maxlength="300" placeholder="한마디 (선택, 300자 이내)" value="${esc((f && f.note) || "")}" aria-label="한마디">
+        <div class="actions">${drive}${S.finalEdit ? '<button class="btn" type="button" data-act="final-cancel">취소</button>' : ""}<button class="btn primary" type="submit">제출 완료</button></div>
+      </form>`;
+  } else {
+    body = `<p class="hint">아직 제출 전입니다. 작성자가 결과물을 올리면 여기에 표시됩니다.</p>`;
+  }
+  return `<div class="box final-box ${done ? "done" : ""}"><h4 style="margin:0 0 6px">최종 결과물</h4>${body}</div>`;
+}
+async function submitFinal(form) {
+  const id = S.openId, url = $('[data-f="url"]', form).value.trim(), note = $('[data-f="note"]', form).value.trim().slice(0, 300);
+  if (!okUrl(url)) { toast("결과물 주소는 https://로 시작해야 합니다."); return; }
+  if (!confirm("최종 결과물을 제출 완료로 표시할까요?\n드라이브 폴더에 파일을 올렸는지 한 번 더 확인해 주세요.")) return;
+  const ok = await authorWrite(() => F.updateDoc(P.prd(id), { final: { submitted: true, url, note, submittedAt: F.serverTimestamp() } }), "최종 결과물을 제출 완료로 표시했습니다.");
+  if (!ok) return;
+  ["final-url", "final-note"].forEach(k => delete S.draft[k]); S.finalEdit = false; renderTeam();
+}
+
 function authorLost() {
-  S.author[S.openId] = false;
+  S.author[S.openId] = false; rememberAuthor(S.openId, false);
   toast("작성자 확인이 풀렸습니다. 비밀번호를 다시 입력해 주세요.");
   renderTeam(); renderComments();
 }
 async function authorWrite(fn, ok) {
-  if (S.busy) return; S.busy = true;
-  try { await fn(); if (ok) toast(ok); }
-  catch (e) { if (F.isDenied(e)) authorLost(); else toast("처리하지 못했습니다. 잠시 후 다시 시도해 주세요."); }
+  if (S.busy) return false; S.busy = true;
+  try { await fn(); if (ok) toast(ok); return true; }
+  catch (e) { if (F.isDenied(e)) authorLost(); else toast("처리하지 못했습니다. 잠시 후 다시 시도해 주세요."); return false; }
   finally { S.busy = false; }
 }
 async function teamAct(act, el) {
   const id = S.openId, t = teamOf(id), ref = P.prd(id);
   switch (act) {
+    case "final-edit": S.finalEdit = true; renderTeam(); return;
+    case "final-cancel": S.finalEdit = false; renderTeam(); return;
+    case "final-undo": {
+      if (!confirm("제출 완료 표시를 취소할까요? 드라이브에 올린 파일은 지워지지 않습니다.")) return;
+      const f = finalOf(id) || {};
+      return authorWrite(() => F.updateDoc(ref, { final: { submitted: false, url: f.url || "", note: f.note || "", submittedAt: F.serverTimestamp() } }), "제출 완료 표시를 취소했습니다.");
+    }
     case "apply-open": S.applyOpen = true; renderTeam(); return;
     case "apply-close": S.applyOpen = false; S.applyEdit = false; renderTeam(); return;
     case "apply-edit": S.applyEdit = true; renderTeam(); return;
@@ -464,14 +535,14 @@ async function teamAct(act, el) {
     case "pw-toggle": S.pwChange = !S.pwChange; renderTeam(); return;
     case "author-out":
       try { await F.deleteDoc(P.key(id, S.uid)); } catch { /* 이미 없음 */ }
-      S.author[id] = false; renderTeam(); renderComments(); toast("이 기기에서 작성자 확인을 해제했습니다."); return;
+      S.author[id] = false; rememberAuthor(id, false); renderTeam(); renderComments(); toast("이 기기에서 작성자 확인을 해제했습니다."); return;
     case "activate": {
       const name = ($('[data-f="teamName"]') || {}).value?.trim() || "";
       return authorWrite(() => F.updateDoc(ref, { "team.status": "open", "team.teamName": name, "team.activatedAt": F.serverTimestamp() }), "팀 모집을 열었습니다.");
     }
     case "pick": {
-      const uid = el.dataset.uid, a = S.apps.find(x => x.id === uid); if (!a) return;
-      const sel = t.members.some(m => m.uid === uid);
+      const uid = el.dataset.uid, sel = t.members.some(m => m.uid === uid);
+      const a = S.apps.find(x => x.id === uid) || t.members.find(m => m.uid === uid); if (!a) return;
       if (!sel && t.members.length >= t.capacity - 1) { toast(`작성자 포함 ${t.capacity}명이 모두 찼습니다. 다른 분을 고르려면 먼저 선정을 취소해 주세요.`); return; }
       const members = sel ? t.members.filter(m => m.uid !== uid) : [...t.members, { uid, org: a.org, name: a.name }];
       return authorWrite(() => F.updateDoc(ref, { "team.members": members }), sel ? `${a.name} 선생님 선정을 취소했습니다.` : `${a.name} 선생님을 ${members.length + 1}번 자리로 선정했습니다.`);
@@ -512,10 +583,10 @@ async function submitPw(kindName, form) {
       b.set(P.key(id, S.uid), { password: pw, at: F.serverTimestamp() });
       b.update(P.prd(id), { passwordSet: true });
       await b.commit();
-      S.author[id] = true; toast("비밀번호를 설정했습니다. 이제 팀 만들기를 활성화할 수 있습니다.");
+      S.author[id] = true; rememberAuthor(id, true); toast("비밀번호를 설정했습니다. 이제 팀 만들기를 활성화할 수 있습니다.");
     } else if (kindName === "pw-verify") {
       await F.setDoc(P.key(id, S.uid), { password: pw, at: F.serverTimestamp() });
-      S.author[id] = true; S.usedDefault[id] = /^[0-9]{4}$/.test(pw);
+      S.author[id] = true; rememberAuthor(id, true); S.usedDefault[id] = /^[0-9]{4}$/.test(pw); markAppsSeen();
       toast(S.usedDefault[id] ? "작성자로 확인되었습니다. 비밀번호를 바꿔 주세요." : "작성자로 확인되었습니다.");
     } else {
       const b = F.writeBatch(F.db);
@@ -526,7 +597,8 @@ async function submitPw(kindName, form) {
     }
     renderTeam(); renderComments();
   } catch (e) {
-    if (kindName === "pw-verify") toast("비밀번호가 맞지 않습니다.");
+    if (!F.isDenied(e)) toast("서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+    else if (kindName === "pw-verify") toast("비밀번호가 맞지 않습니다.");
     else if (kindName === "pw-setup") toast("이미 비밀번호가 설정되어 있습니다. 작성자 확인으로 들어가 주세요.");
     else if (F.isDenied(e)) authorLost();
     else toast("처리하지 못했습니다.");
@@ -563,6 +635,7 @@ function bind() {
     else if (k === "reply") addComment(f, { root: f.dataset.root, to: S.replyFor && S.replyFor.root === f.dataset.root ? S.replyFor.to : null });
     else if (k === "edit") saveEdit(f);
     else if (k === "apply") submitApply(f);
+    else if (k === "final") submitFinal(f);
     else if (k && k.startsWith("pw-")) submitPw(k, f);
   });
   $("#paper").addEventListener("input", e => {
@@ -573,7 +646,10 @@ function bind() {
   $$("#tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("#vclose").addEventListener("click", closeDoc);
   $("#scrim").addEventListener("click", closeDoc);
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && S.openId) closeDoc(); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if ($("#reqDlg").classList.contains("on")) closeReq(); else if (S.openId) closeDoc();
+  });
   $("#vprint").addEventListener("click", () => {
     setTab("doc"); document.body.classList.add("printing"); window.print(); document.body.classList.remove("printing");
   });
@@ -583,7 +659,121 @@ function bind() {
     $("#filter .thumb").style.transform = `translateX(${i * 100}%)`; renderCards();
   }));
   $("#q").addEventListener("input", e => { S.q = e.target.value.trim().toLowerCase(); renderCards(); });
+  $("#sort").addEventListener("change", e => { S.sort = e.target.value; store.set("prd.sort", S.sort); renderCards(); });
+  $("#vcopy").addEventListener("click", () => copyLink(S.openId));
+  bindRequests();
   $$(".seg").forEach(s => { s.querySelector(".thumb").style.width = `calc((100% - 6px) / ${s.querySelectorAll("button").length})`; });
+}
+
+/* ---------------- PRD 링크 복사 ---------------- */
+async function copyLink(id) {
+  if (!id) return;
+  const url = `${location.origin}${location.pathname}#${id}`;
+  try { await navigator.clipboard.writeText(url); toast("이 PRD 링크를 복사했습니다. 메신저에 붙여 넣어 공유하세요."); }
+  catch { window.prompt("아래 주소를 복사해 주세요.", url); }
+}
+
+/* ---------------- 공지·일정 띠 (config/notice, 관리자 화면에서 편집) ---------------- */
+async function loadNotice() {
+  try {
+    const n = await F.getDoc(P.notice());
+    const items = n.exists() && Array.isArray(n.data().items) ? n.data().items.filter(x => x && x.text) : [];
+    $("#noticeList").innerHTML = items.map(x => {
+      const txt = esc(x.text), when = x.when ? `<b>${esc(x.when)}</b>` : "";
+      const body = x.url && /^https:\/\/[^\s]+$/.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${txt}</a>` : txt;
+      return `<li>${when}<span>${body}</span></li>`;
+    }).join("");
+    $("#noticeBar").hidden = !items.length;
+  } catch { /* 공지 없음 */ }
+}
+
+/* ---------------- 작성자에게 새 신청 표시 ---------------- */
+async function loadNewApps() {
+  const ids = authorOf().filter(id => byId[id]);
+  await Promise.all(ids.map(async id => {
+    try {
+      const seen = store.get(seenKey(id), 0);
+      const snap = await F.getDocs(P.apps(id));
+      S.newApps[id] = snap.docs.filter(d => tsMs(d.data().at) > seen).length;
+    } catch { /* 무시 */ }
+  }));
+  renderCards();
+}
+
+/* ---------------- 운영진에게 요청하기 (requests 컬렉션) ---------------- */
+const REQ_KINDS = { pw: "작성자 비밀번호 초기화", team: "팀·신청 문의", prd: "PRD 수정·추가 요청", bug: "사이트 오류 신고", etc: "기타" };
+const REQ_STATUS = { new: "접수", doing: "처리 중", done: "완료" };
+function openReq(kindKey) {
+  if (!enabled || !S.uid) { toast("서버에 연결된 뒤에 요청할 수 있습니다. 잠시 후 다시 시도해 주세요."); return; }
+  S.req = { kind: REQ_KINDS[kindKey] ? kindKey : (S.req.kind || "etc"), prdId: S.openId || S.req.prdId || "" };
+  renderReq(); $("#reqDlg").classList.add("on"); $("#reqDlg").setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden"; loadMyReqs();
+}
+function closeReq() {
+  $("#reqDlg").classList.remove("on"); $("#reqDlg").setAttribute("aria-hidden", "true");
+  if (!S.openId) document.body.style.overflow = "";
+}
+function renderReq() {
+  const m = me(), d = S.draft;
+  $("#reqPane").innerHTML = `
+    <form class="form" data-kind="req" id="reqForm">
+      <div class="row">
+        <label><span class="hint">요청 종류</span><select class="in" data-f="kind">${Object.entries(REQ_KINDS).map(([k, v]) => `<option value="${k}" ${k === S.req.kind ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label><span class="hint">관련 PRD (선택)</span><select class="in" data-f="prdId"><option value="">선택 안 함</option>${PRDS.map(p => `<option value="${p.id}" ${p.id === S.req.prdId ? "selected" : ""}>${esc(p.org)} ${esc(p.name)} · ${esc(p.title)}</option>`).join("")}</select></label>
+      </div>
+      <div class="row">
+        <input class="in" data-f="org" data-draft="req-org" maxlength="30" placeholder="소속 (예: 동산초)" value="${esc(d["req-org"] ?? m.org)}" aria-label="소속">
+        <input class="in" data-f="name" data-draft="req-name" maxlength="20" placeholder="이름" value="${esc(d["req-name"] ?? m.name)}" aria-label="이름">
+      </div>
+      <input class="in" data-f="email" data-draft="req-email" type="email" maxlength="100" placeholder="답장 받을 이메일 (선택)" value="${esc(d["req-email"] ?? store.get("prd.email", ""))}" aria-label="답장 받을 이메일">
+      <textarea class="in" data-f="body" data-draft="req-body" maxlength="1000" placeholder="요청 내용을 적어 주세요. 학생 개인정보와 비밀번호는 적지 않습니다." aria-label="요청 내용">${esc(d["req-body"] || "")}</textarea>
+      <div class="actions"><span class="counter" data-counter>0/1000</span><button class="btn" type="button" data-req="close">닫기</button><button class="btn primary" type="submit">보내기</button></div>
+    </form>
+    <h4 style="margin:24px 0 8px">내가 보낸 요청</h4>
+    <div id="myReqs"><p class="hint">불러오는 중입니다.</p></div>`;
+  const b = $('[data-f="body"]', $("#reqForm")), c = $("[data-counter]", $("#reqForm"));
+  c.textContent = `${b.value.length}/1000`;
+}
+async function loadMyReqs() {
+  try {
+    const snap = await F.getDocs(F.query(P.requests(), F.where("uid", "==", S.uid)));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    $("#myReqs").innerHTML = list.length ? list.map(r => `<div class="box req-item">
+        <div class="who"><b>${esc(REQ_KINDS[r.kind] || r.kind)}</b> <span class="req-st ${r.status}">${REQ_STATUS[r.status] || r.status}</span> <span class="hint">${timeAgo(r.createdAt)}</span></div>
+        <p class="body">${esc(r.body)}</p>
+        ${r.adminReply ? `<div class="pw-guide"><b>운영진 답변</b><p>${esc(r.adminReply)}</p></div>` : ""}</div>`).join("")
+      : '<p class="hint">이 기기에서 보낸 요청이 없습니다.</p>';
+  } catch { $("#myReqs").innerHTML = '<p class="hint">보낸 요청을 불러오지 못했습니다.</p>'; }
+}
+async function submitReq(form) {
+  const v = k => $(`[data-f="${k}"]`, form).value.trim();
+  const ident = readIdent(form); if (!ident) return;
+  const kindKey = v("kind"), prdId = v("prdId"), email = v("email"), body = v("body");
+  if (!len(body, 1, 1000)) { toast("요청 내용을 1~1000자로 적어 주세요."); return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("이메일 주소를 확인해 주세요."); return; }
+  if (S.busy) return; S.busy = true;
+  try {
+    await F.addDoc(P.requests(), { kind: REQ_KINDS[kindKey] ? kindKey : "etc", prdId: byId[prdId] ? prdId : "", org: ident.org, name: ident.name,
+      email, body, uid: S.uid, status: "new", createdAt: F.serverTimestamp() });
+    store.set("prd.email", email);
+    ["req-body"].forEach(k => delete S.draft[k]);
+    toast("요청을 보냈습니다. 운영진이 확인하면 이 창의 「내가 보낸 요청」에서 답변을 볼 수 있습니다.");
+    S.req.kind = kindKey; renderReq(); loadMyReqs();
+  } catch { toast("요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요."); }
+  finally { S.busy = false; }
+}
+function bindRequests() {
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-req]"); if (!b) return;
+    e.preventDefault();
+    if (b.dataset.req === "open") openReq(b.dataset.reqKind);
+    if (b.dataset.req === "close") closeReq();
+  });
+  $("#reqDlg").addEventListener("submit", e => { e.preventDefault(); if (e.target.dataset.kind === "req") submitReq(e.target); });
+  $("#reqDlg").addEventListener("input", e => {
+    const el = e.target; if (el.dataset.draft) S.draft[el.dataset.draft] = el.value;
+    if (el.dataset.f === "body") { const c = $("[data-counter]", $("#reqForm")); if (c) c.textContent = `${el.value.length}/1000`; }
+  });
 }
 
 /* ---------------- 시작 ---------------- */
@@ -606,9 +796,11 @@ async function syncClock() {
 }
 
 /* ---------------- 제출 링크: 관리자 화면에서 정한 주소(config/site)를 우선 사용 ---------------- */
+const LINKS = Object.assign({}, window.LINKS || {});
+const currentLink = k => LINKS[k] || "#";
 function applyLinks(L) {
-  if (!L) return;
-  $$("[data-link]").forEach(a => { const u = L[a.dataset.link]; if (typeof u === "string" && /^https:\/\//.test(u)) a.href = u; });
+  if (L) Object.entries(L).forEach(([k, u]) => { if (typeof u === "string" && /^https:\/\/[^\s]+$/.test(u)) LINKS[k] = u; });
+  $$("[data-link]").forEach(a => { if (LINKS[a.dataset.link]) a.href = LINKS[a.dataset.link]; });
 }
 async function loadLinks() {
   try { const c = await F.getDoc(P.config()); if (c.exists()) applyLinks(c.data().links); } catch { /* links.js 값 유지 */ }
@@ -616,6 +808,7 @@ async function loadLinks() {
 
 async function start() {
   S.track = store.get("prd.track", "all"); if (S.track !== "all" && !TRACKS[S.track]) S.track = "all";
+  S.sort = store.get("prd.sort", "base"); $("#sort").value = S.sort; if ($("#sort").value !== S.sort) S.sort = "base";
   bind(); renderTracks(); renderCards(); syncClock();
   const hash = location.hash.slice(1);
   if (byId[hash]) openDoc(hash);
@@ -627,10 +820,17 @@ async function start() {
     $("#offline").hidden = false; return;
   }
   F.onSnapshot(F.collection(F.db, "prds"), snap => {
-    snap.docs.forEach(d => { S.prd[d.id] = d.data(); });
-    renderCards(); if (S.openId) { renderTeam(); paintTeamTab(); }
+    const before = S.openId ? JSON.stringify(S.prd[S.openId] || null) : "";
+    const next = {}; snap.docs.forEach(d => { next[d.id] = d.data(); }); S.prd = next;
+    renderCards();
+    if (S.openId && JSON.stringify(S.prd[S.openId] || null) !== before) {
+      // 비밀번호를 입력하는 중이면 지우지 않도록 다시 그리기를 미룬다
+      const typing = document.activeElement && document.activeElement.type === "password" && $("#pane-team").contains(document.activeElement);
+      if (!typing) renderTeam();
+      paintTeamTab();
+    }
   }, () => {});
-  loadCounts(); loadLinks();
+  loadCounts(); loadLinks(); loadNotice(); loadNewApps();
   if (S.openId) openDoc(S.openId, S.tab);
 }
 start();

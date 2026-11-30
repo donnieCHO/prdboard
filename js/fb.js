@@ -7,12 +7,14 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit,
   onSnapshot, writeBatch, serverTimestamp, getCountFromServer, getDocs, addDoc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js?v=4ae07a7f";
+import { firebaseConfig } from "./firebase-config.js?v=bf85eb44";
 
 export const enabled = !!(firebaseConfig && firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith("YOUR"));
 export let auth = null, db = null;
 if (enabled) {
-  const app = initializeApp(firebaseConfig);
+  // 관리자 화면은 이름이 다른 앱으로 띄워 로그인 상태를 방문자 화면(익명 로그인)과 분리한다.
+  // 같은 브라우저에서 관리자로 로그인해도 방문자의 좋아요·작성자 확인·보낸 요청이 유지된다.
+  const app = window.FB_APP_NAME ? initializeApp(firebaseConfig, window.FB_APP_NAME) : initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
 }
@@ -40,6 +42,9 @@ export const P = {
   admin: uid => doc(db, "admins", uid),
   logs: () => collection(db, "adminLogs"),
   config: () => doc(db, "config", "site"),
+  notice: () => doc(db, "config", "notice"),
+  requests: () => collection(db, "requests"),
+  request: id => doc(db, "requests", id),
 };
 
 export const isDenied = e => e && (e.code === "permission-denied" || /permission/i.test(e.message || ""));

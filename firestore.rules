@@ -22,6 +22,7 @@ service cloud.firestore {
     function goodPassword(v) {
       return str(v, 6, 30) && v.matches('.*[A-Za-z].*') && v.matches('.*[0-9].*');
     }
+    function okUrl(u) { return u is string && u.size() <= 500 && (u == '' || u.matches('^https://[^ ]+$')); }
     function onlyChanged(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -46,8 +47,11 @@ service cloud.firestore {
     match /secrets/{p} {
       allow read: if isAdmin();
       // create는 문서가 없을 때만 실행됨 → 작성자의 "처음 설정" 또는 관리자의 임시 비밀번호 발급
+      // 작성자의 처음 설정은 운영진이 초기 데이터를 만든 PRD이고, 아직 비밀번호가 없을 때만
       allow create: if secretShape()
-        && (isAdmin() || request.resource.data.resetByAdmin == false);
+        && (isAdmin() || (request.resource.data.resetByAdmin == false
+            && exists(/databases/$(db)/documents/prds/$(p))
+            && prd(p).passwordSet != true));
       // 작성자는 자기 비밀번호 변경, 관리자는 임시 비밀번호로 교체
       allow update: if secretShape()
         && (isAdmin() || (isAuthor(p) && request.resource.data.resetByAdmin == false));
@@ -56,15 +60,32 @@ service cloud.firestore {
 
     // ---------- PRD ----------
     match /prds/{p} {
+      function okMember(m) {
+        return m is map && m.keys().hasOnly(['uid','org','name'])
+          && str(m.uid, 1, 128) && str(m.org, 1, 30) && str(m.name, 1, 20);
+      }
       function validTeam() {
         let t = request.resource.data.team;
         return t.keys().hasOnly(['status','capacity','members','teamName','activatedAt','finalizedAt'])
           && t.status in ['closed','open','finalized','ended']   // ended = 작성자가 팀 모집을 마감(팀을 만들지 않음)
           && t.capacity == resource.data.team.capacity
           && t.members is list && t.members.size() <= t.capacity - 1   // 작성자 자리 1개 제외
+          && t.members.size() <= 5
+          && (t.members.size() < 1 || okMember(t.members[0]))
+          && (t.members.size() < 2 || okMember(t.members[1]))
+          && (t.members.size() < 3 || okMember(t.members[2]))
+          && (t.members.size() < 4 || okMember(t.members[3]))
+          && (t.members.size() < 5 || okMember(t.members[4]))
           && (!('teamName' in t) || str(t.teamName, 0, 30))
           // 확정은 작성자 포함 정원이 모두 찼을 때만 (기본 3명 = 작성자 + 선정 2명)
           && (t.status != 'finalized' || t.members.size() == t.capacity - 1);
+      }
+
+      function validFinal() {
+        let f = request.resource.data.final;
+        return f is map && f.keys().hasOnly(['submitted','url','note','submittedAt'])
+          && f.submitted is bool && okUrl(f.url) && str(f.note, 0, 300)
+          && f.submittedAt == request.time;
       }
 
       allow read: if true;
@@ -75,7 +96,9 @@ service cloud.firestore {
             && request.resource.data.passwordSet == true
             && existsAfter(secretPath(p)))
         // 작성자는 team만 바꿀 수 있고, 정원은 못 바꿈
-        || (isAuthor(p) && onlyChanged(['team']) && validTeam());
+        || (isAuthor(p) && onlyChanged(['team']) && validTeam())
+        // 작성자의 최종 결과물 제출 표시
+        || (isAuthor(p) && onlyChanged(['final']) && validFinal());
 
       // ----- 작성자 증표 -----
       match /authorKeys/{uid} {
@@ -111,7 +134,7 @@ service cloud.firestore {
             && d.createdAt == request.time && d.editedAt == null
             && d.isPrdAuthor == isAuthor(p)
             && (d.replyTo == null || (d.replyTo is map && d.replyTo.keys().hasOnly(['name','org'])
-                                      && str(d.replyTo.name, 1, 20)))
+                                      && str(d.replyTo.name, 1, 20) && str(d.replyTo.org, 0, 30)))
             && ( (d.parentId == null && d.depth == 0 && d.replyTo == null)
               || (d.depth == 1 && d.parentId is string
                   && exists(commentPath(d.parentId))
@@ -132,6 +155,7 @@ service cloud.firestore {
             && request.resource.data.status == 'deleted' && request.resource.data.body == '')
           // PRD 작성자·관리자: 숨김/복원
           || ((isAdmin() || isAuthor(p)) && onlyChanged(['status'])
+            && resource.data.status in ['visible','hidden']
             && request.resource.data.status in ['visible','hidden']);
         allow delete: if isAdmin();
       }
@@ -153,14 +177,51 @@ service cloud.firestore {
 
     // ---------- 사이트 설정: 제출 링크 (누구나 읽기, 관리자만 쓰기) ----------
     match /config/{id} {
-      function okUrl(u) { return u is string && u.size() <= 500 && (u == '' || u.matches('^https://[^ ]+$')); }
+      function okNotice(x) {
+        return x is map && x.keys().hasOnly(['when','text','url'])
+          && str(x.when, 0, 30) && str(x.text, 1, 120) && okUrl(x.url);
+      }
       allow read: if true;
-      allow write: if isAdmin()
+      // site: 제출 링크
+      allow write: if isAdmin() && id == 'site'
         && request.resource.data.keys().hasOnly(['links','updatedAt','updatedBy'])
         && request.resource.data.links is map
         && request.resource.data.links.keys().hasOnly(['finalSubmit','prdSubmit'])
         && (!('finalSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.finalSubmit))
         && (!('prdSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.prdSubmit));
+      // notice: 공지·일정 띠 (최대 8줄)
+      allow write: if isAdmin() && id == 'notice'
+        && request.resource.data.keys().hasOnly(['items','updatedAt','updatedBy'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 8
+        && (request.resource.data.items.size() < 1 || okNotice(request.resource.data.items[0]))
+        && (request.resource.data.items.size() < 2 || okNotice(request.resource.data.items[1]))
+        && (request.resource.data.items.size() < 3 || okNotice(request.resource.data.items[2]))
+        && (request.resource.data.items.size() < 4 || okNotice(request.resource.data.items[3]))
+        && (request.resource.data.items.size() < 5 || okNotice(request.resource.data.items[4]))
+        && (request.resource.data.items.size() < 6 || okNotice(request.resource.data.items[5]))
+        && (request.resource.data.items.size() < 7 || okNotice(request.resource.data.items[6]))
+        && (request.resource.data.items.size() < 8 || okNotice(request.resource.data.items[7]));
+    }
+
+    // ---------- 운영진에게 요청하기 ----------
+    match /requests/{rid} {
+      function validReq(d) {
+        return d.keys().hasOnly(['kind','prdId','org','name','email','body','uid','status','createdAt'])
+          && d.kind in ['pw','team','prd','bug','etc']
+          && str(d.prdId, 0, 10) && str(d.org, 1, 30) && str(d.name, 1, 20) && str(d.body, 1, 1000)
+          && str(d.email, 0, 100) && (d.email == '' || d.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$'))
+          && d.uid == me() && d.status == 'new' && d.createdAt == request.time;
+      }
+      allow create: if signedIn() && validReq(request.resource.data);
+      // 본인 요청(같은 브라우저)과 관리자만 읽기. 본인 목록은 uid 조건으로만 조회됨.
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == me());
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','adminReply','handledAt','handledBy'])
+        && request.resource.data.status in ['new','doing','done']
+        && str(request.resource.data.adminReply, 0, 1000)
+        && request.resource.data.handledAt == request.time
+        && str(request.resource.data.handledBy, 1, 200);
+      allow delete: if isAdmin();
     }
 
     // ---------- 관리자 작업 기록 ----------
