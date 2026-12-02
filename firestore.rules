@@ -186,7 +186,8 @@ service cloud.firestore {
       allow write: if isAdmin() && id == 'site'
         && request.resource.data.keys().hasOnly(['links','updatedAt','updatedBy'])
         && request.resource.data.links is map
-        && request.resource.data.links.keys().hasOnly(['finalSubmit','prdSubmit'])
+        && request.resource.data.links.keys().hasOnly(['finalSubmit','prdSubmit','prdSubmitA'])
+        && (!('prdSubmitA' in request.resource.data.links) || okUrl(request.resource.data.links.prdSubmitA))
         && (!('finalSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.finalSubmit))
         && (!('prdSubmit' in request.resource.data.links) || okUrl(request.resource.data.links.prdSubmit));
       // notice: 공지·일정 띠 (최대 8줄)

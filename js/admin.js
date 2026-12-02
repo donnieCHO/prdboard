@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=bf85eb44";
-import { $, $$, esc, timeAgo, toast } from "./util.js?v=bf85eb44";
+import * as F from "./fb.js?v=e488296c";
+import { $, $$, esc, timeAgo, toast } from "./util.js?v=e488296c";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -203,13 +203,14 @@ async function loadLinkForm() {
   try { const c = await F.getDoc(P.config()); if (c.exists()) L = c.data().links || {}; } catch { /* 없음 */ }
   $("#lnkFinal").value = L.finalSubmit || DEF_LINKS.finalSubmit || "";
   $("#lnkPrd").value = L.prdSubmit || DEF_LINKS.prdSubmit || "";
+  $("#lnkPrdA").value = L.prdSubmitA || DEF_LINKS.prdSubmitA || "";
   $("#lnkTest").href = $("#lnkFinal").value || "#";
 }
 async function saveLinks() {
-  const finalSubmit = $("#lnkFinal").value.trim(), prdSubmit = $("#lnkPrd").value.trim();
-  if (!okUrl(finalSubmit) || !okUrl(prdSubmit)) { $("#lnkMsg").textContent = "https:// 로 시작하는 주소를 넣어 주세요."; return; }
+  const finalSubmit = $("#lnkFinal").value.trim(), prdSubmit = $("#lnkPrd").value.trim(), prdSubmitA = $("#lnkPrdA").value.trim();
+  if (!okUrl(finalSubmit) || !okUrl(prdSubmit) || !okUrl(prdSubmitA)) { $("#lnkMsg").textContent = "https:// 로 시작하는 주소를 넣어 주세요."; return; }
   try {
-    await F.setDoc(P.config(), { links: { finalSubmit, prdSubmit }, updatedAt: F.serverTimestamp(), updatedBy: user.email || user.uid });
+    await F.setDoc(P.config(), { links: { finalSubmit, prdSubmit, prdSubmitA }, updatedAt: F.serverTimestamp(), updatedBy: user.email || user.uid });
     await log("제출 링크 변경", "-", finalSubmit);
     $("#lnkMsg").textContent = "저장했습니다. 제출함을 새로고침하면 반영됩니다."; $("#lnkTest").href = finalSubmit || "#"; loadLogs();
   } catch (e) { $("#lnkMsg").textContent = F.isDenied(e) ? "권한이 없습니다. 보안 규칙을 최신으로 게시했는지 확인해 주세요." : "저장하지 못했습니다."; }

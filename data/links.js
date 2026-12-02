@@ -1,7 +1,9 @@
-// 제출 링크 설정. 주소가 바뀌면 이 파일의 따옴표 안만 고쳐서 다시 올리면 됩니다.
+// 제출 링크 기본값. 관리자 화면 「제출 링크」에서 바꾸면 그 값이 우선합니다.
 window.LINKS = {
-  // PRD 제출 폴더 (Google 드라이브)
+  // TRACK A 교육콘텐츠 제작 PRD 제출 폴더
+  prdSubmitA: "https://drive.google.com/drive/folders/1n60pUELuXfYmmpYRC0hycyC3kzcgYMmX",
+  // TRACK B 바이브코딩 PRD 제출 폴더
   prdSubmit: "https://drive.google.com/drive/folders/1JmNoUntASQSWndueDdUE4iOboOQl8cCE",
-  // 최종 결과물 제출 폴더 (Google 드라이브). 지금은 PRD 제출 폴더와 같은 주소입니다.
+  // 최종 결과물 제출 폴더
   finalSubmit: "https://drive.google.com/drive/folders/1JmNoUntASQSWndueDdUE4iOboOQl8cCE"
 };

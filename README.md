@@ -3,8 +3,10 @@
 전남창의융합교육원 교원 AI 연수 1일차에 선생님들이 제출한 PRD 19편을 모은 사이트입니다.
 화면은 **GitHub Pages**(정적 파일), 좋아요·덧글·팀 만들기 데이터는 **Firebase Firestore**(무료 Spark 요금제)에 저장합니다.
 
-- PRD 제출 폴더(Google 드라이브): https://drive.google.com/drive/folders/1JmNoUntASQSWndueDdUE4iOboOQl8cCE
-  - 첫 화면의 「PRD 제출하기」 버튼이 이 폴더를 새 탭으로 엽니다.
+- PRD 제출 폴더(Google 드라이브)
+  - TRACK A 교육콘텐츠 제작: https://drive.google.com/drive/folders/1n60pUELuXfYmmpYRC0hycyC3kzcgYMmX
+  - TRACK B 바이브코딩: https://drive.google.com/drive/folders/1JmNoUntASQSWndueDdUE4iOboOQl8cCE
+  - 첫 화면의 「PRD 제출하기 TRACK A」·「PRD 제출하기 TRACK B」 버튼이 각 폴더를 새 탭으로 엽니다.
 - 최종 결과물 제출 폴더: 첫 화면의 「최종 결과물 제출하기」 버튼이 엽니다.
 - **주소 바꾸기**: `admin.html` > **「제출 링크」**에 새 주소를 넣고 「저장」하면 제출함에 바로 반영됩니다(GitHub에 다시 올릴 필요 없음). 비워 두면 `data/links.js`의 기본 주소를 씁니다.
   - 선생님들이 직접 올리려면 드라이브 공유 설정이 "링크가 있는 모든 사용자 · 편집자"여야 합니다.
@@ -18,7 +20,7 @@
 | `index.html` | 제출함: 카드, 원문, 좋아요, 덧글·답글, 팀 만들기 |
 | `admin.html` | 관리자 화면: 초기 데이터, 비밀번호 보기·임시 발급, 팀 초기화·정원, 덧글 관리, 작업 기록 |
 | `docs/prd01~19.html` | PRD 원문. 열 때만 불러옵니다 |
-| `data/links.js` | PRD 제출·최종 결과물 제출 Google 드라이브 주소 (바뀌면 이 파일만 고침) |
+| `data/links.js` | 제출 링크 기본값(TRACK A·B PRD 제출, 최종 결과물). 관리자 화면 「제출 링크」 값이 우선 |
 | `data/prds.js` | 카드 요약(소속, 이름, 컨셉, 대상, 특징). 자동 생성 파일 |
 | `css/style.css` | 화면 디자인 (연수 포스터의 코발트·라임 디자인, 다크 모드 대응) |
 | `img/` | 기관 로고(밝은 화면용·어두운 화면용), 상단 배경 이미지 |

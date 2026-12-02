@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=bf85eb44";
-import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=bf85eb44";
+import * as F from "./fb.js?v=e488296c";
+import { $, $$, esc, store, timeAgo, toast, goodPassword, ICON } from "./util.js?v=e488296c";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
@@ -95,7 +95,7 @@ function renderCards() {
       </div>
       <button class="open" data-open="${d.id}" data-tab="doc">전체 PRD 문서 보기</button>
     </article>`).join("") : `<p class="empty glass">${!inTrack.length && S.track !== "all"
-        ? `${esc(TRACKS[S.track].label)} ${esc(TRACKS[S.track].name)} PRD는 아직 올라오지 않았습니다. 「PRD 제출하기」로 올려 주세요.`
+        ? `${esc(TRACKS[S.track].label)} ${esc(TRACKS[S.track].name)} PRD는 아직 올라오지 않았습니다.<br><a class="btn primary" style="margin-top:12px;display:inline-block;text-decoration:none" data-link="${S.track === "A" ? "prdSubmitA" : "prdSubmit"}" href="${esc(currentLink(S.track === "A" ? "prdSubmitA" : "prdSubmit"))}" target="_blank" rel="noopener">${esc(TRACKS[S.track].label)} PRD 제출 폴더 열기</a>`
         : "찾는 과제가 없습니다. 다른 낱말로 찾아보세요."}</p>`;
   const tname = S.track === "all" ? "제출된 과제" : `${TRACKS[S.track].label} ${TRACKS[S.track].name}`;
   $("#tally").textContent = S.filter === "all" && !S.q ? `${tname} ${inTrack.length}편` : `${list.length}편을 찾았습니다`;
@@ -174,7 +174,7 @@ async function openDoc(id, tab = "doc") {
 async function loadDoc(id) {
   try {
     if (!S.docCache[id]) {
-      const r = await fetch(`docs/${id}.html?v=bf85eb44`);
+      const r = await fetch(`docs/${id}.html?v=e488296c`);
       if (!r.ok) throw new Error(r.status);
       S.docCache[id] = await r.text();
     }
