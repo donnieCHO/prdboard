@@ -1,5 +1,5 @@
-import * as F from "./fb.js?v=e488296c";
-import { $, $$, esc, timeAgo, toast } from "./util.js?v=e488296c";
+import * as F from "./fb.js?v=efbac064";
+import { $, $$, esc, timeAgo, toast } from "./util.js?v=efbac064";
 
 const { enabled, P } = F;
 const PRDS = window.PRDS || [];
