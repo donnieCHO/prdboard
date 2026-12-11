@@ -33,7 +33,7 @@ a{color:var(--label)}
 
 /* ---------- 히어로: 포스터 상단 ---------- */
 .hero{position:relative;color:#fff;overflow:hidden;
-  background:url("../img/hero-bg.jpg?v=4d882f6d") center/cover no-repeat,linear-gradient(135deg,#2B3C9F,#3550B8 60%,#5A7FD8)}
+  background:url("../img/hero-bg.jpg?v=25180085") center/cover no-repeat,linear-gradient(135deg,#2B3C9F,#3550B8 60%,#5A7FD8)}
 .hero::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:rgba(255,255,255,.18)}
 @media (prefers-color-scheme:dark){.hero{background-color:#1E2B7E}.hero::before{content:"";position:absolute;inset:0;background:rgba(6,10,40,.28)}}
 .hero-in{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:34px 20px 48px}
@@ -206,7 +206,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 70px}
 @keyframes up{from{transform:translate(-50%,60%)}to{transform:translate(-50%,0)}}
 .grab{display:none}
 .bar{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;padding:18px 18px 0 24px;flex:0 0 auto;color:#fff;
-  background:url("../img/hero-bg.jpg?v=4d882f6d") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8)}
+  background:url("../img/hero-bg.jpg?v=25180085") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8)}
 .bar .t{flex:1;min-width:180px;padding-bottom:6px}
 .bar .t b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .t span{font-size:13.5px;font-weight:600;opacity:.88}
@@ -362,7 +362,7 @@ details.box summary{cursor:pointer}
 .tm-app{font-size:13px;padding:4px 8px;border-radius:6px;background:var(--surface-2)}
 .tm-app.on{box-shadow:inset 3px 0 0 var(--cobalt)}
 .mono{font-family:"D2Coding",Consolas,Menlo,monospace}
-.admin-top{background:url("../img/hero-bg.jpg?v=4d882f6d") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8);color:#fff}
+.admin-top{background:url("../img/hero-bg.jpg?v=25180085") center/cover,linear-gradient(135deg,#2B3C9F,#3550B8);color:#fff}
 .admin-top .admin{padding-bottom:28px}
 .admin-top .hint,.admin-top a{color:#fff}
 
